@@ -1,4 +1,6 @@
-import { useAppStore } from '../store/useAppStore';
+import { useState } from 'react';
+import { lireBilanSynchro, useAppStore } from '../store/useAppStore';
+import { lireDernierEchecEnvoi } from '../lib/sync';
 import { GROUPES_ICONES, ICONES_POSITION, type IconePosition } from '../lib/iconesPosition';
 import { etatMarges } from '../lib/margesEcran';
 
@@ -63,6 +65,15 @@ function InfosDepannage() {
     (navigator as Navigator & { standalone?: boolean }).standalone === true;
   const vv = window.visualViewport;
   const marges = etatMarges();
+  const adresses = useAppStore((s) => s.adresses);
+  const [rechargement, setRechargement] = useState(false);
+  const [resultat, setResultat] = useState<string | null>(null);
+  const bilan = lireBilanSynchro();
+  const echec = lireDernierEchecEnvoi();
+  const doublons = adresses.length - new Set(adresses.map((a) => a.id)).size;
+  const nombre = (n: number) => n.toLocaleString('fr-FR');
+  const moment = (iso: string) =>
+    new Date(iso).toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
   const lignes: [string, string][] = [
     ['Version', `${VERSION.commit} du ${VERSION.date}`],
     ['Mode', installee ? 'appli installée' : 'dans le navigateur'],
@@ -76,13 +87,46 @@ function InfosDepannage() {
         ? `oui : haut ${marges.secoursHaut} px · bas ${marges.secoursBas} px`
         : 'non',
     ],
+    [
+      'Synchro',
+      bilan.reussieLe ? `réussie le ${moment(bilan.reussieLe)}` : "pas encore réussie depuis l'ouverture",
+    ],
+    [
+      'Adresses',
+      `${nombre(adresses.length)} ici` +
+        (bilan.reussieLe ? ` · ${nombre(bilan.adressesServeur)} sur le serveur` : ''),
+    ],
   ];
+  if (bilan.seulementIci > 0) lignes.push(['Seulement ici', `${nombre(bilan.seulementIci)} (${bilan.detail})`]);
+  if (doublons > 0) lignes.push(['Doublons', nombre(doublons)]);
+  if (bilan.erreur) lignes.push(['Erreur synchro', `${moment(bilan.erreur.quand)} — ${bilan.erreur.message}`]);
+  if (echec) lignes.push(['Envoi refusé', `${moment(echec.quand)} — ${echec.message}`]);
+
+  const recharger = async () => {
+    const ok = window.confirm(
+      'Remplacer les données de ce téléphone par celles du serveur ?\n\n' +
+        "Rien n'est effacé sur le serveur, et les modifications pas encore envoyées partent d'abord. " +
+        "À faire si des points sont en double ou si vos chiffres diffèrent de ceux d'un collègue.",
+    );
+    if (!ok) return;
+    setRechargement(true);
+    setResultat(null);
+    try {
+      setResultat(await useAppStore.getState().rechargerDepuisServeur());
+    } catch (e) {
+      setResultat(`Échec : ${e instanceof Error ? e.message : String(e)}. Rien n'a été envoyé ni effacé sur le serveur.`);
+    } finally {
+      setRechargement(false);
+    }
+  };
+
   return (
     <details className="depannage">
       <summary>🔧 Infos pour le dépannage</summary>
       <p className="equipe-note">
-        En cas de souci d'affichage, faites une capture d'écran de ce bloc et envoyez-la : elle dit
-        quelle version de l'appli ce téléphone a reçue.
+        En cas de souci (affichage, points en double, chiffres différents de ceux d'un collègue),
+        faites d'abord une capture d'écran de ce bloc et envoyez-la : elle dit quelle version de
+        l'appli ce téléphone a reçue et ce qu'il a en mémoire.
       </p>
       <dl>
         {lignes.map(([nom, valeur]) => (
@@ -92,6 +136,10 @@ function InfosDepannage() {
           </div>
         ))}
       </dl>
+      <button type="button" className="reglage-recharger" disabled={rechargement} onClick={recharger}>
+        {rechargement ? '⏳ Rechargement…' : '♻️ Recharger les données depuis le serveur'}
+      </button>
+      {resultat && <p className="equipe-note reglage-resultat">{resultat}</p>}
     </details>
   );
 }

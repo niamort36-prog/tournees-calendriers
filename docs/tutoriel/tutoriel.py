@@ -712,11 +712,11 @@ cote_a_cote([
             'Pour revenir au point habituel, choisissez <b>Rond bleu</b>.',
             largeur=LARGEUR_TEXTE_212, ajouter=False),
 ], 'membre-reglages', 5.6, 'La fenêtre Réglages : ici, la citrouille casquée est choisie')
-p('<b>Les infos pour le dépannage.</b> Tout en bas de la fenêtre, ce bloc à déplier '
-  'indique la <b>version de l’application</b> reçue par l’appareil, avec sa date et son '
-  'heure, ainsi que quelques mesures de l’écran. Il permet de vérifier qu’un téléphone '
-  'a bien reçu la dernière mise à jour. En cas de souci d’affichage, une capture '
-  'd’écran de ce bloc, envoyée à l’administrateur, aide à comprendre ce qui se passe.')
+p('<b>Les infos pour le dépannage.</b> Tout en bas, ce bloc à déplier indique la '
+  '<b>version</b> reçue par l’appareil, sa dernière synchronisation réussie et les points '
+  'que le serveur n’a pas : une capture envoyée à l’administrateur aide à comprendre un '
+  'souci. Le bouton <b>Recharger les données depuis le serveur</b> remplace la mémoire du '
+  'téléphone par la base partagée, sans rien y effacer ; sans réseau, il refuse.')
 
 # ============================== PARTIE 3 ==============================
 titre_partie(3, 'Guide de l’administrateur')
@@ -1126,23 +1126,22 @@ tableau(['Situation', 'Que faire'], [
      'L’administrateur en attribue un nouveau dans Membres (bouton clé, sur '
      'n’importe quel compte) et le communique à l’intéressé.'],
     ['<b>« Synchronisation impossible » s’affiche en rouge</b>',
-     'Ce message n’apparaît plus qu’à la toute première connexion d’un appareil, '
-     'quand il n’a encore rien en mémoire : il lui faut du réseau une première fois. '
-     'Si cela arrive sur tous les appareils, l’administrateur doit redémarrer le '
-     'projet depuis le tableau de bord Supabase (Settings → General → Restart project).'],
+     'Il n’apparaît qu’à la première connexion d’un appareil, qui a besoin du réseau '
+     'une fois. Si cela arrive partout, l’administrateur redémarre le projet dans '
+     'Supabase (Settings → General → Restart project).'],
     ['<b>L’application ne semble pas à jour</b>',
-     'Elle se met à jour <b>toute seule</b> : elle vérifie régulièrement s’il existe '
-     'une nouvelle version et se recharge à un moment où cela ne dérange pas (aucune '
-     'fiche ouverte, aucune saisie en cours). Pour forcer : sur ordinateur, '
-     'Ctrl + F5 ; sur téléphone, fermez complètement l’application et rouvrez-la '
-     '<b>deux fois</b>. Pour vérifier : <b>Réglages → Infos pour le dépannage</b> '
-     'indique la version reçue et sa date.'],
+     'Elle se met à jour <b>toute seule</b>, dès qu’aucune fiche ni saisie n’est en '
+     'cours. Pour forcer : Ctrl + F5 sur ordinateur ; sur téléphone, fermez '
+     'complètement l’application et rouvrez-la <b>deux fois</b>. La version reçue est '
+     'indiquée dans <b>Réglages → Infos pour le dépannage</b>.'],
+    ['<b>Des points en double, ou des chiffres différents de ceux d’un collègue</b>',
+     'Le téléphone garde des points que la base n’a pas. Envoyez une capture de '
+     '<b>Réglages → Infos pour le dépannage</b>, puis appuyez sur <b>Recharger les '
+     'données depuis le serveur</b>.'],
     ['<b>Sur Android, le haut ou le bas de l’écran est caché</b>',
-     'L’application laisse d’elle-même la place aux barres du téléphone (l’heure et la '
-     'batterie en haut, les boutons de navigation en bas), même quand le téléphone ne '
-     'les signale pas. Dans une fiche, faites défiler jusqu’en bas : un espace est prévu '
-     'sous <b>Renommer</b> et <b>Déplacer</b>. Si quelque chose reste caché, envoyez une '
-     'capture de <b>Réglages → Infos pour le dépannage</b>.'],
+     'L’application laisse d’elle-même la place aux barres du téléphone. Dans une '
+     'fiche, faites défiler jusqu’en bas : un espace est prévu sous <b>Renommer</b> et '
+     '<b>Déplacer</b>. Sinon, envoyez une capture de <b>Réglages → Infos pour le dépannage</b>.'],
 ], [5.2 * cm, 11.2 * cm])
 
 espace(10)

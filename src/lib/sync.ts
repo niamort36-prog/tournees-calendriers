@@ -425,11 +425,39 @@ async function executer(opr: Operation): Promise<void> {
   }
 }
 
+/**
+ * Dernier envoi qui a échoué (réseau coupé ou refus du serveur), affiché dans
+ * Réglages → Infos pour le dépannage. Sans lui, un refus répété restait
+ * invisible : la donnée repartait à chaque synchronisation, sans fin.
+ */
+let dernierEchecEnvoi: { quand: string; message: string } | null = null;
+
+function noterEchecEnvoi(e: unknown, opr: Operation): void {
+  const err = e as { code?: unknown; status?: unknown; message?: unknown };
+  const code =
+    typeof err?.code === 'string' && err.code
+      ? err.code
+      : typeof err?.status === 'number'
+        ? String(err.status)
+        : '';
+  const message = typeof err?.message === 'string' ? err.message : String(e);
+  const nombre = 'donnees' in opr && Array.isArray(opr.donnees) ? ` ×${opr.donnees.length}` : '';
+  dernierEchecEnvoi = {
+    quand: new Date().toISOString(),
+    message: `${opr.table} ${opr.op}${nombre} : ${code ? code + ' — ' : ''}${message}`.slice(0, 220),
+  };
+}
+
+export function lireDernierEchecEnvoi(): { quand: string; message: string } | null {
+  return dernierEchecEnvoi;
+}
+
 async function pousser(opr: Operation): Promise<void> {
   if (!supabase) return;
   try {
     await executer(opr);
-  } catch {
+  } catch (e) {
+    noterEchecEnvoi(e, opr);
     // hors-ligne ou erreur passagère : on rejouera plus tard, dans l'ordre
     await db.enAttente.add({ operation: opr, quand: maintenantISO() });
   }
@@ -552,6 +580,7 @@ export async function viderFileAttente(): Promise<number> {
       const opr = await rafraichirOperation(entree.operation as Operation);
       if (opr) await executer(opr);
     } catch (e) {
+      noterEchecEnvoi(e, entree.operation as Operation);
       // Réseau coupé ou panne passagère : on garde l'ordre et on réessaiera.
       if (!refusDefinitif(e)) return abandonnees;
       // Refus définitif : on abandonne cette écriture. La donnée reste dans la

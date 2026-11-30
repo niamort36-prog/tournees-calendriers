@@ -184,6 +184,19 @@
       marges de secours (haut 32 px, bas 48 px) quand l'appli installée occupe
       tout l'écran sans que le téléphone signale ses barres (variables CSS
       `--marge-haut` / `--marge-bas`, sinon = env()).
+- [x] Points fantômes sur un seul téléphone (30/11/2026) : sur l'iPhone de
+      l'utilisateur, Tournée 23 = 325 points (148 + 177 « à faire ») alors que
+      la base et le téléphone de l'équipière n'en ont que 148, tous traités
+      (vérifié dans les sauvegardes : la base n'a JAMAIS eu ces 177 points).
+      Une adresse connue du seul téléphone est renvoyée à chaque synchro ; si le
+      serveur la refuse, elle reste sur le téléphone indéfiniment, sans aucun
+      signe visible (reproduit en mode isolé). Ajouts : Réglages → dépannage
+      affiche la dernière synchro réussie, le nombre d'adresses ici / sur le
+      serveur, « Seulement ici » (par tournée), les doublons et le dernier envoi
+      refusé ; bouton « Recharger les données depuis le serveur » (envoie
+      d'abord la file d'attente, refuse s'il reste quelque chose ou sans réseau,
+      lit tout le serveur AVANT d'effacer quoi que ce soit, n'envoie jamais de
+      suppression au serveur).
 
 ## Après la campagne 2026 (mis de côté le 16/11/2026)
 - [ ] **Découper une tournée** (ex. « Tournée Romain » à l'intérieur de la

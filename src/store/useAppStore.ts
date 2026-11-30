@@ -239,6 +239,7 @@ import {
   fusionner,
   lireDistant,
   nombreEnAttente,
+  type Distant,
   pousserFusion,
   purgerFantomes,
   reveillerTempsReel,
@@ -407,6 +408,11 @@ interface EtatApp {
   setCentreCarte: (c: { lat: number; lng: number }) => void;
   demarrerGPS: () => void;
   choisirIconePosition: (id: string) => void;
+  /**
+   * Remplace les données de CET appareil par celles du serveur (rien n'est
+   * effacé sur le serveur). Renvoie le message à afficher.
+   */
+  rechargerDepuisServeur: () => Promise<string>;
   /** Oriente la carte (degrés, ramenés dans 0–359). */
   definirOrientation: (degres: number) => void;
   definirNotifierTout: (actif: boolean) => void;
@@ -416,6 +422,63 @@ interface EtatApp {
   renommerAdresse: (id: string, libelle: string) => Promise<void>;
   deplacerAdresse: (id: string, lat: number, lng: number) => Promise<void>;
   supprimerAdresse: (id: string) => Promise<void>;
+}
+
+/**
+ * Bilan de la dernière synchronisation complète, pour Réglages → Infos pour le
+ * dépannage : il permet de voir, sur le téléphone d'un collègue, si des points
+ * n'existent que chez lui (et dans quelles tournées), sans avoir l'appareil
+ * sous la main.
+ */
+export interface BilanSynchro {
+  /** fin de la dernière synchronisation complète réussie */
+  reussieLe: string | null;
+  adressesServeur: number;
+  adressesIci: number;
+  /** adresses de cet appareil que le serveur n'a pas */
+  seulementIci: number;
+  /** « Tournée 23 : 177 » pour les tournées concernées */
+  detail: string;
+  /** dernière synchronisation complète qui a échoué */
+  erreur: { quand: string; message: string } | null;
+}
+
+let bilanSynchro: BilanSynchro = {
+  reussieLe: null,
+  adressesServeur: 0,
+  adressesIci: 0,
+  seulementIci: 0,
+  detail: '',
+  erreur: null,
+};
+
+export function lireBilanSynchro(): BilanSynchro {
+  return bilanSynchro;
+}
+
+function noterBilan(distant: Distant, ici: AdressePoint[], tournees: Tournee[]): void {
+  const surServeur = new Set(distant.adresses.map((a) => a.id));
+  const parTournee = new Map<string, number>();
+  let seulementIci = 0;
+  for (const a of ici) {
+    if (surServeur.has(a.id)) continue;
+    seulementIci += 1;
+    parTournee.set(a.tourneeId, (parTournee.get(a.tourneeId) ?? 0) + 1);
+  }
+  const noms = new Map(tournees.map((t) => [t.id, t.nom]));
+  const detail = [...parTournee.entries()]
+    .sort((x, y) => y[1] - x[1])
+    .slice(0, 3)
+    .map(([id, n]) => `${noms.get(id) ?? '?'} : ${n}`)
+    .join(', ');
+  bilanSynchro = {
+    reussieLe: new Date().toISOString(),
+    adressesServeur: distant.adresses.length,
+    adressesIci: ici.length,
+    seulementIci,
+    detail,
+    erreur: null,
+  };
 }
 
 export const useAppStore = create<EtatApp>((set, get) => {
@@ -737,6 +800,7 @@ export const useAppStore = create<EtatApp>((set, get) => {
       restant = await nombreEnAttente();
     }
     if (restant !== get().enAttente) set({ enAttente: restant });
+    noterBilan(distant, get().adresses, get().tournees);
     // lancement sans réseau : les noms des collègues n'avaient pas pu être lus
     if (get().annuaire.length === 0) void get().rafraichirAnnuaire();
   };
@@ -779,9 +843,83 @@ export const useAppStore = create<EtatApp>((set, get) => {
     if (!force && (resyncEnCours || Date.now() - derniereSynchro < 30000)) return;
     try {
       await lancerResync();
-    } catch {
+    } catch (e) {
       // hors ligne ou erreur passagère : on retentera
+      bilanSynchro = {
+        ...bilanSynchro,
+        erreur: {
+          quand: new Date().toISOString(),
+          message: (e instanceof Error ? e.message : String(e)).slice(0, 200),
+        },
+      };
     }
+  };
+
+  /** Voir rechargerDepuisServeur. */
+  const rechargerDepuisServeur = async (): Promise<string> => {
+    if (!supabase || !get().session) return "Pas de connexion au serveur : rien n'a été changé.";
+    // une synchronisation en cours se termine d'abord
+    if (resyncEnCours) await resyncEnCours.catch(() => undefined);
+    // Ce que cet appareil n'a pas encore envoyé part AVANT tout : on ne jette
+    // jamais une saisie qui n'est pas arrivée sur le serveur.
+    if ((await nombreEnAttente()) > 0) await viderFileAttente();
+    const restant = await nombreEnAttente();
+    if (restant > 0) {
+      set({ enAttente: restant });
+      return (
+        `${restant} modification(s) de cet appareil ne sont pas encore parties (réseau ?). ` +
+        "Rien n'a été changé : réessayez avec une bonne connexion, pour ne rien perdre."
+      );
+    }
+    // On lit TOUT le serveur avant d'effacer quoi que ce soit : sans réseau,
+    // l'appareil garde ses données au lieu de se retrouver vide.
+    let distant: Distant;
+    try {
+      distant = await lireDistant();
+    } catch {
+      return "Le serveur n'a pas pu être lu (réseau ?) : rien n'a été changé.";
+    }
+    if (distant.tournees.length === 0 && distant.adresses.length === 0) {
+      return "Le serveur n'a rien renvoyé : par prudence, rien n'a été changé.";
+    }
+    // fusion avec un appareil vide = exactement le contenu du serveur, filtré
+    // par les mêmes garde-fous que d'habitude (lignes fantômes, orphelines)
+    const { listes } = fusionner(
+      { tournees: [], adresses: [], campagnes: [], equipes: [], decomptes: [] },
+      distant,
+    );
+    await db.transaction(
+      'rw',
+      [db.tournees, db.adresses, db.campagnes, db.equipes, db.decomptes],
+      async () => {
+        await Promise.all([
+          db.tournees.clear(),
+          db.adresses.clear(),
+          db.campagnes.clear(),
+          db.equipes.clear(),
+          db.decomptes.clear(),
+        ]);
+        await db.tournees.bulkPut(listes.tournees);
+        await db.adresses.bulkPut(listes.adresses);
+        await db.campagnes.bulkPut(listes.campagnes);
+        await db.equipes.bulkPut(listes.equipes);
+        await db.decomptes.bulkPut(listes.decomptes);
+      },
+    );
+    set({
+      tournees: listes.tournees,
+      adresses: listes.adresses,
+      campagnes: listes.campagnes,
+      equipes: listes.equipes,
+      decomptes: listes.decomptes,
+      adresseOuverteId: null,
+      enAttente: 0,
+    });
+    noterBilan(distant, listes.adresses, listes.tournees);
+    return (
+      `✅ Données rechargées depuis le serveur : ${listes.tournees.length} tournées, ` +
+      `${listes.adresses.length.toLocaleString('fr-FR')} adresses.`
+    );
   };
 
   // ----- compte supprimé : purge locale et déconnexion -----
@@ -1557,6 +1695,8 @@ export const useAppStore = create<EtatApp>((set, get) => {
         { enableHighAccuracy: true, maximumAge: 5000, timeout: 20000 },
       );
     },
+
+    rechargerDepuisServeur,
 
     choisirIconePosition: (id) => {
       const choisie = trouverIcone(id).id;

@@ -3286,6 +3286,25 @@ body {
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
+.reglage-recharger {
+  margin-top: 12px;
+  width: 100%;
+  padding: 10px;
+  border: 1px solid var(--marine);
+  border-radius: 9px;
+  background: #fff;
+  color: var(--marine);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.reglage-recharger:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+.reglage-resultat {
+  margin-top: 8px;
+}
 
 /* Sur la carte : l'icône choisie, avec un léger contour pour rester visible
    sur le plan comme sur les photos aériennes. Le doigt passe au travers. */
